@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uber for Business — AI Travel & Policy Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR: Employee Context, Policy Filter & Quick Scenarios -->
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo">U4B</div>
+        <div>
+          <h1>Uber for Business</h1>
+          <span class="subtitle">AI Travel & Policy Assistant</span>
+        </div>
+      </div>
+
+      <!-- Employee Context Card -->
+      <section class="panel-card">
+        <label class="section-label" for="employeeIdInput">ACTIVE EMPLOYEE PROFILE</label>
+        <div class="emp-input-row">
+          <input type="text" id="employeeIdInput" placeholder="e.g. EMP001 (Optional)" autocomplete="off" />
+          <button id="lookupEmpBtn" class="btn-secondary" title="Verify Employee">Verify</button>
+        </div>
+        <div id="empProfileCard" class="emp-profile-box muted">
+          Enter an Employee ID (e.g., <code>EMP001</code>) to auto-link eligibility & country rules.
+        </div>
+      </section>
+
+      <!-- Policy Category Filter -->
+      <section class="panel-card">
+        <label class="section-label" for="categoryFilter">POLICY SCOPE FILTER</label>
+        <select id="categoryFilter" class="select-control">
+          <option value="">All Global & Country Policies</option>
+          <option value="India">India Travel Policy</option>
+          <option value="US">US Travel Policy</option>
+          <option value="airport">Airport Transfers</option>
+          <option value="eligibility">Employee Eligibility</option>
+          <option value="expense">Expense & Receipts</option>
+          <option value="approval">Approval Thresholds</option>
+          <option value="cancellation">Cancellation Rules</option>
+        </select>
+      </section>
+
+      <!-- 1-Click Scenario Prompts -->
+      <section class="panel-card grow">
+        <div class="section-label">1-CLICK TEST SCENARIOS</div>
+        <div class="scenario-list">
+          <button class="scenario-chip" data-emp="" data-q="What is the standard travel limit in India?">
+            <span>🇮🇳 India Ride Limit</span>
+            <small>RAG Policy Lookup</small>
+          </button>
+          <button class="scenario-chip" data-emp="EMP001" data-q="Is EMP001 eligible for business travel?">
+            <span>🪪 Check EMP001 Eligibility</span>
+            <small>Employee Tool Call</small>
+          </button>
+          <button class="scenario-chip" data-emp="EMP001" data-q="Can EMP001 take a ₹2,500 airport trip at 22:30?">
+            <span>✈️ Validate ₹2,500 Airport Trip</span>
+            <small>Multi-Tool + RAG Agent</small>
+          </button>
+          <button class="scenario-chip" data-emp="EMP003" data-q="Can EMP003 take a $100 airport trip?">
+            <span>🇺🇸 Validate US $100 Trip</span>
+            <small>US Policy + Reimbursement</small>
+          </button>
+          <button class="scenario-chip" data-emp="" data-q="Does the company reimburse hotel bookings?">
+            <span>🛡️ Hotel Reimbursement Test</span>
+            <small>Hallucination Guardrail</small>
+          </button>
+        </div>
+      </section>
+
+      <!-- System Health Footer -->
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <span id="healthDot" class="dot online"></span>
+          <span id="healthText">Checking AI Engine...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE: Conversational Chat -->
+    <main class="chat-workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h2>Policy & Trip Validation Console</h2>
+          <span id="apiStatusBadge" class="badge-outline">Ready</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="viewPoliciesBtn" class="btn-ghost">Policy Docs</button>
+          <button id="toggleInspectorBtn" class="btn-ghost">X-Ray Telemetry</button>
+          <button id="themeToggleBtn" class="btn-ghost" title="Switch Dark/Light Mode">Theme</button>
+          <button id="clearChatBtn" class="btn-danger-ghost">Clear Memory</button>
+        </div>
+      </header>
+
+      <!-- Error Banner -->
+      <div id="errorBanner" class="error-banner hidden"></div>
+
+      <!-- Messages Stream -->
+      <div id="chatContainer" class="chat-stream">
+        <div class="welcome-hero" id="welcomeHero">
+          <div class="hero-badge">RAG + LangGraph Agent + MCP + Memory</div>
+          <h3>How can I assist with your corporate travel today?</h3>
+          <p>Ask about India or US ride limits, airport transfers, expense receipts, employee eligibility, or multi-turn trip validations.</p>
+        </div>
+      </div>
+
+      <!-- Loading Shimmer -->
+      <div id="loadingIndicator" class="loading-bar hidden">
+        <div class="spinner"></div>
+        <span>Agent analyzing policy vectors & invoking validation tools...</span>
+      </div>
+
+      <!-- Input Composer -->
+      <form id="askForm" class="composer">
+        <input
+          type="text"
+          id="questionInput"
+          placeholder="Ask a travel policy question or validate a trip (e.g., 'What if it costs ₹2,500?')..."
+          autocomplete="off"
+        />
+        <button type="submit" id="askBtn" class="btn-primary">Ask Assistant</button>
+      </form>
+    </main>
+
+    <!-- RIGHT DRAWER: RAG X-Ray & Tool Telemetry -->
+    <aside id="inspectorPanel" class="inspector">
+      <div class="inspector-header">
+        <h3>X-Ray Telemetry</h3>
+        <span class="subtitle">Live RAG Chunks, Scores & Tools</span>
+      </div>
+
+      <div class="inspector-section">
+        <div class="section-label">TOOL EXECUTION TRACE</div>
+        <div id="toolTraceList" class="telemetry-empty">No tools executed in current turn.</div>
+      </div>
+
+      <div class="inspector-section">
+        <div class="section-label">RETRIEVED POLICY CHUNKS & RELEVANCE</div>
+        <div id="chunkList" class="telemetry-empty">Submit a query to inspect vector similarity scores.</div>
+      </div>
+
+      <div class="inspector-section">
+        <div class="section-label">CONVERSATION MEMORY TURNS (<span id="memoryCount">0</span>)</div>
+        <div id="memoryPreview" class="telemetry-empty">Session memory is empty.</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- MODAL: Expandable Policy Source Document Viewer -->
+  <div id="policyModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Company Policy Knowledge Base</h3>
+        <button id="closeModalBtn" class="btn-ghost">Close</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
