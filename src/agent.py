@@ -4,7 +4,7 @@ from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from langgraph.prebuilt import create_react_agent
 
 from src.prompts import AGENT_SYSTEM_PROMPT
-from src.rag import get_llm
+from src.rag import get_llm, extract_text_content
 from src.tools import AGENT_TOOLS
 from src.memory import memory_store
 from src.embeddings import search_policy
@@ -93,16 +93,12 @@ class TravelPolicyAssistantService:
 
             # Extract final assistant response text
             for msg in reversed(new_msgs):
-                content = getattr(msg, "content", "")
-                if isinstance(content, list):
-                    text_parts = [
-                        part.get("text", "") if isinstance(part, dict) else str(part)
-                        for part in content
-                    ]
-                    content = "\n".join(p for p in text_parts if p).strip()
-                if content and not isinstance(msg, ToolMessage):
-                    final_answer = content
-                    break
+             if isinstance(msg, ToolMessage):
+                 continue
+             content = extract_text_content(getattr(msg, "content", ""))
+             if content:
+                 final_answer = content
+                 break
 
             if not retrieved_chunks:
                 preview_hits = search_policy(clean_q, top_k=3)

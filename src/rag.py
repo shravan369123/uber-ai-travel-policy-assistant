@@ -1,11 +1,36 @@
 import os
+import sys
+from pathlib import Path
 from typing import Dict, Any, List
 from dotenv import load_dotenv
 from langchain_core.messages import SystemMessage, HumanMessage
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 from src.embeddings import search_policy
 
 load_dotenv()
+
+
+def extract_text_content(content: Any) -> str:
+    """Safely normalize LangChain AIMessage.content (string or list of blocks) into a clean string."""
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                # Ignore internal thinking blocks if present; keep actual text blocks
+                if item.get("type") == "thinking":
+                    continue
+                if "text" in item and isinstance(item["text"], str):
+                    parts.append(item["text"])
+        return "\n".join(p.strip() for p in parts if p and p.strip()).strip()
+    return str(content).strip()
 
 
 def get_llm(temperature: float = 0.0):
@@ -14,8 +39,12 @@ def get_llm(temperature: float = 0.0):
 
     if provider == "gemini":
         from langchain_google_genai import ChatGoogleGenerativeAI
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        # Models like gemini-3.5-flash-lite ignore custom temperature; omit it when using 3.5
+        if "3.5" in model_name:
+            return ChatGoogleGenerativeAI(model=model_name)
         return ChatGoogleGenerativeAI(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=model_name,
             temperature=temperature,
         )
     elif provider == "groq":
@@ -37,7 +66,9 @@ def get_llm(temperature: float = 0.0):
             temperature=temperature,
         )
     else:
-        raise ValueError(f"Unsupported LLM_PROVIDER '{provider}'. Choose gemini, groq, openai, or ollama.")
+        raise ValueError(
+            f"Unsupported LLM_PROVIDER '{provider}'. Choose gemini, groq, openai, or ollama."
+        )
 
 
 def answer_with_rag(query: str, top_k: int = 3) -> Dict[str, Any]:
@@ -50,7 +81,6 @@ def answer_with_rag(query: str, top_k: int = 3) -> Dict[str, Any]:
         }
 
     retrieved = search_policy(query, top_k=top_k)
-    # Low cosine similarity safeguard for unrelated topics
     relevant = [c for c in retrieved if c["score"] >= 0.22]
 
     if not relevant:
@@ -60,10 +90,11 @@ def answer_with_rag(query: str, top_k: int = 3) -> Dict[str, Any]:
             "chunks": retrieved,
         }
 
-    context_blocks = [
-        f"} | Relevance: {c['score']}]\n{c['content']}"
-        for c in relevant
-    ]
+    context_blocks = []
+    for c in relevant:
+        header = f"Document Source: {c['source']} | Relevance Score: {c['score']}"
+        context_blocks.append(f"{header}\n{c['content']}")
+
     context_str = "\n\n---\n\n".join(context_blocks)
 
     system_msg = SystemMessage(
@@ -80,7 +111,7 @@ def answer_with_rag(query: str, top_k: int = 3) -> Dict[str, Any]:
 
     llm = get_llm(temperature=0.0)
     response = llm.invoke([system_msg, user_msg])
-    answer_text = response.content if hasattr(response, "content") else str(response)
+    answer_text = extract_text_content(getattr(response, "content", response))
 
     unfound_phrase = "could not find information" in answer_text.lower()
     sources: List[str] = (
