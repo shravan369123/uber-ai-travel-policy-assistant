@@ -2,17 +2,27 @@ import sys
 import json
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BASE_DIR))
+# 1. Import the installed 'mcp' SDK BEFORE adding BASE_DIR to sys.path
+#    so our local 'mcp/' directory does not shadow the PyPI 'mcp' package.
+try:
+    # MCP Python SDK v2.x
+    from mcp.server.mcpserver import MCPServer
+    mcp = MCPServer("Uber-for-Business-Travel-Policy-MCP")
+except ModuleNotFoundError:
+    # Fallback for MCP Python SDK v1.x
+    from mcp.server.fastmcp import FastMCP
+    mcp = FastMCP("Uber-for-Business-Travel-Policy-MCP")
 
-from mcp.server.fastmcp import FastMCP
+# 2. Now safely add project root so 'src.*' imports resolve cleanly
+BASE_DIR = Path(__file__).resolve().parent.parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.append(str(BASE_DIR))
+
 from src.tools import (
     lookup_employee_raw,
     validate_trip_raw,
     calculate_reimbursement_raw,
 )
-
-mcp = FastMCP("Uber-for-Business-Travel-Policy-MCP")
 
 
 @mcp.tool()
@@ -44,7 +54,8 @@ def calculate_reimbursement(
 
 if __name__ == "__main__":
     if "--demo" in sys.argv:
-        print("=== MCP Server Tool Discovery & Invocation Check ===")
+        print("=== MCP Server (SDK v2 Compatible) Tool Discovery & Invocation Check ===")
+        print("Server Name:", getattr(mcp, "name", "Uber-for-Business-Travel-Policy-MCP"))
         print("Registered Tools: check_employee_eligibility, validate_trip, calculate_reimbursement")
         print("\n1. check_employee_eligibility('EMP001'):")
         print(json.dumps(check_employee_eligibility("EMP001"), indent=2))
